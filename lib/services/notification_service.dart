@@ -72,11 +72,13 @@ class NotificationService {
           tzTime,
           const NotificationDetails(
             android: AndroidNotificationDetails(
-              'aldanaf_adhan',
+              'aldanaf_adhan_v2',
               'تنبيهات الأذان',
               channelDescription: 'إشعارات مواقيت الصلاة والأذان',
               importance: Importance.max,
               priority: Priority.high,
+              sound: RawResourceAndroidNotificationSound('adhan_mulla'),
+              playSound: true,
             ),
             iOS: DarwinNotificationDetails(
               presentAlert: true,
@@ -110,11 +112,13 @@ class NotificationService {
         tzTime,
         const NotificationDetails(
           android: AndroidNotificationDetails(
-            'aldanaf_adhan_test',
+            'aldanaf_adhan_test_v2',
             'تجربة الأذان',
             importance: Importance.max,
             priority: Priority.high,
             fullScreenIntent: true,
+            sound: RawResourceAndroidNotificationSound('adhan_mulla'),
+            playSound: true,
           ),
           iOS: DarwinNotificationDetails(
             presentAlert: true,

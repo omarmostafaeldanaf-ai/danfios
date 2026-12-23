@@ -46,8 +46,11 @@ class HomeScreen extends StatelessWidget {
 
         return Scaffold(
           backgroundColor: p.background,
-          body: ListView(
-            padding: const EdgeInsets.only(bottom: 110),
+          body: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 110),
             children: [
               _buildHero(context, c, p, hijriLabel, next?.type.nameAr ?? '',
                   next?.formatted12h() ?? '', remStr),
@@ -77,6 +80,7 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
             ],
+            ),
           ),
         );
       },
