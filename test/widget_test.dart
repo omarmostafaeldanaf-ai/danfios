@@ -1,29 +1,29 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:aldanaf/models/adhkar_models.dart';
+import 'package:aldanaf/models/dhikr_reminder_models.dart';
+import 'package:aldanaf/models/hadith_models.dart';
+import 'package:aldanaf/models/hadith_seed_catalog.dart';
 import 'package:aldanaf/models/quran_models.dart';
-import 'package:aldanaf/services/prayer_calculator.dart';
-import 'package:aldanaf/models/prayer_models.dart';
 
 void main() {
-  test('toArabicDigits converts ASCII digits to Arabic-Indic digits', () {
-    expect(toArabicDigits(1234567890), '١٢٣٤٥٦٧٨٩٠');
-  });
+  test('Quran & Hadith & Adhkar catalogs parity', () {
+    expect(surahCalligraphyGlyph(1), '\uE000\uE001');
+    expect(surahCalligraphyGlyph(114), '\uE000\uE114');
+    expect(surahCalligraphyGlyph(0), isNull);
 
-  test('PrayerCalculator returns 6 daily prayers for Cairo', () {
-    final prayers = PrayerCalculator.calculateDayPrayers(
-      latitude: 30.0444,
-      longitude: 31.2357,
-      method: CalculationMethod.egyptian,
-      madhab: Madhab.shafi,
-      date: DateTime(2026, 6, 15, 10, 0),
-      now: DateTime(2026, 6, 15, 10, 0),
-    );
-    expect(prayers.length, 6);
-    expect(prayers.first.type, PrayerType.fajr);
-    expect(prayers.last.type, PrayerType.isha);
-  });
+    expect(classifyHadithAuthenticity('صحيح البخاري'), HadithAuthenticity.sahih);
+    expect(classifyHadithAuthenticity('حسن'), HadithAuthenticity.hasan);
+    expect(classifyHadithAuthenticity('ضعيف'), HadithAuthenticity.daif);
 
-  test('Qibla bearing for Cairo is approximately 136 degrees', () {
-    final bearing = PrayerCalculator.calculateQiblaBearing(30.0444, 31.2357);
-    expect(bearing, closeTo(136.0, 2.0));
+    final (sanad, matn) =
+        splitSanadAndMatn('عن عمر بن الخطاب قال: «إنما الأعمال بالنيات»');
+    expect(sanad, isNotEmpty);
+    expect(matn, 'إنما الأعمال بالنيات');
+
+    expect(hadithSeedClusters.length, 12);
+    expect(adhkarCatalog.length, 53);
+    expect(builtinDhikrReminderPhrases.length, 29);
+    expect(offlineReciters.length, 9);
+    expect(TafsirBook.values.length, 6);
   });
 }

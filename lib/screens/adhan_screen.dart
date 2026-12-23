@@ -1,187 +1,342 @@
+import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../models/prayer_models.dart';
-import '../services/prayer_calculator.dart';
+import '../models/quran_models.dart';
 import '../state/app_controller.dart';
-import 'qibla_screen.dart';
+import '../theme/app_theme.dart';
+import '../widgets/islamic_ornaments.dart';
+import 'adhan_alert_screen.dart';
 
-class AdhanScreen extends StatelessWidget {
+class AdhanScreen extends StatefulWidget {
   const AdhanScreen({super.key, required this.controller});
   final AppController controller;
 
-  void _pickCity(BuildContext context) {
-    final p = controller.palette;
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: p.surface,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.65,
-        builder: (_, sc) => ListView.builder(
-          controller: sc,
-          padding: const EdgeInsets.all(16),
-          itemCount: presetCities.length,
-          itemBuilder: (_, idx) {
-            final city = presetCities[idx];
-            final selected = city.nameAr == controller.cityName;
-            return ListTile(
-              title: Text(city.nameAr,
+  @override
+  State<AdhanScreen> createState() => _AdhanScreenState();
+}
+
+class _AdhanScreenState extends State<AdhanScreen> {
+  bool _notifGranted = false;
+  bool _locGranted = false;
+  int _testCountdown = 0;
+  Timer? _testTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkPermissions();
+  }
+
+  Future<void> _checkPermissions() async {
+    final n = await Permission.notification.isGranted;
+    final l = await Permission.locationWhenInUse.isGranted;
+    if (mounted) {
+      setState(() {
+        _notifGranted = n;
+        _locGranted = l;
+      });
+    }
+  }
+
+  Future<void> _requestMissingPermissions() async {
+    await widget.controller.notifications.requestPermissions();
+    if (!_locGranted) {
+      await Permission.locationWhenInUse.request();
+    }
+    await _checkPermissions();
+  }
+
+  void _start10SecTest() {
+    _testTimer?.cancel();
+    setState(() => _testCountdown = 10);
+    widget.controller.notifications.scheduleDelayedTestAdhan(
+      seconds: 10,
+      sheikhName: widget.controller.selectedSheikh.nameAr,
+    );
+    _testTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_testCountdown <= 1) {
+        t.cancel();
+        setState(() => _testCountdown = 0);
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => AdhanAlertScreen(
+              controller: widget.controller,
+              prayerNameAr: 'تجربة الأذان',
+            ),
+          ),
+        );
+      } else {
+        setState(() => _testCountdown -= 1);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _testTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
+        final p = c.palette;
+        return Scaffold(
+          backgroundColor: p.background,
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
+              children: [
+                Text(
+                  'مواقيت الصلاة والأذان',
                   style: TextStyle(
-                      fontWeight:
-                          selected ? FontWeight.w700 : FontWeight.normal)),
-              trailing: selected
-                  ? Icon(Icons.check_circle_rounded, color: p.primary)
-                  : null,
-              onTap: () {
-                controller.setCity(city);
-                Navigator.pop(ctx);
-              },
-            );
-          },
+                    fontFamily: 'Amiri',
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                    color: p.onBackground,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _buildLocationCard(context, c, p),
+                const SizedBox(height: 12),
+                _buildPermissionsCard(p),
+                const SizedBox(height: 12),
+                _buildTestAdhanCard(context, c, p),
+                const SizedBox(height: 12),
+                _buildPrayersCard(c, p),
+                const SizedBox(height: 12),
+                _buildSheikhsCard(c, p),
+                const SizedBox(height: 12),
+                _buildCalculationCard(c, p),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildLocationCard(
+      BuildContext context, AppController c, AlDanafPalette p) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.location_on_rounded, color: p.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    c.cityName,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                      color: p.onBackground,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: PillButton(
+                    text: c.isLocating ? 'جاري التحديد...' : 'تحديث GPS',
+                    icon: Icons.my_location_rounded,
+                    enabled: !c.isLocating,
+                    onClick: () async {
+                      final err = await c.updateLocationFromGps();
+                      if (err != null && context.mounted) {
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text(err)));
+                      }
+                      await _checkPermissions();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedPillButton(
+                    text: 'اختيار مدينة',
+                    icon: Icons.location_city_rounded,
+                    onClick: () => _showCityPicker(context, c),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final p = controller.palette;
-    final next = controller.nextPrayer;
-
-    return Scaffold(
-      backgroundColor: p.background,
-      appBar: AppBar(
-        title: const Text('مواقيت الصلاة والأذان'),
-        actions: [
-          IconButton(
-            tooltip: 'اتجاه القبلة',
-            icon: const Icon(Icons.explore_rounded),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => QiblaScreen(controller: controller),
+  Widget _buildPermissionsCard(AlDanafPalette p) {
+    final allOk = _notifGranted && _locGranted;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'صلاحيات الأذان والتنبيهات',
+              style: TextStyle(
+                fontFamily: 'Amiri',
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: p.onBackground,
               ),
+            ),
+            const SizedBox(height: 8),
+            _permRow('صلاحية الإشعارات', _notifGranted, p),
+            _permRow('صلاحية الموقع (GPS)', _locGranted, p),
+            if (Platform.isIOS)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'على iPhone: تأكد من السماح بالإشعارات والأصوات في الإعدادات ليصلك نداء الأذان على شاشة القفل.',
+                  style: TextStyle(fontSize: 12, color: p.onSurfaceVariant),
+                ),
+              ),
+            if (!allOk) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: PillButton(
+                  text: 'تفعيل الصلاحيات الناقصة الآن',
+                  icon: Icons.verified_user_rounded,
+                  onClick: _requestMissingPermissions,
+                ),
+              ),
+            ],
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: openAppSettings,
+                child: const Text('فتح إعدادات التطبيق في النظام'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _permRow(String label, bool ok, AlDanafPalette p) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Icon(
+            ok ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+            size: 18,
+            color: ok ? const Color(0xFF15803D) : const Color(0xFFB45309),
+          ),
+          const SizedBox(width: 8),
+          Text(label, style: TextStyle(color: p.onBackground)),
+          const Spacer(),
+          Text(
+            ok ? 'مفعّلة' : 'مطلوبة',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: ok ? const Color(0xFF15803D) : const Color(0xFFB45309),
             ),
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-        children: [
-          // Location & Next Prayer Header
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              image: const DecorationImage(
-                image: AssetImage('assets/images/img_adhan_background.jpg'),
-                fit: BoxFit.cover,
-              ),
+    );
+  }
+
+  Widget _buildTestAdhanCard(
+      BuildContext context, AppController c, AlDanafPalette p) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('شاشة الأذان الكاملة عند التنبيه'),
+              value: c.fullScreenAdhanEnabled,
+              onChanged: (v) => c.setFullScreenAdhanEnabled(v),
             ),
-            foregroundDecoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.black.withValues(alpha: 0.45),
-                  Colors.black.withValues(alpha: 0.72),
-                ],
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            const SizedBox(height: 8),
+            Row(
               children: [
-                Row(
-                  children: [
-                    const Icon(Icons.location_on_rounded,
-                        color: Colors.white, size: 18),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        controller.cityName,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
+                Expanded(
+                  child: PillButton(
+                    text: 'تجربة الآذان الآن',
+                    icon: Icons.notifications_active_rounded,
+                    onClick: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => AdhanAlertScreen(
+                          controller: c,
+                          prayerNameAr: 'الظهر (تجربة)',
                         ),
                       ),
                     ),
-                    TextButton.icon(
-                      onPressed: controller.isLocating
-                          ? null
-                          : () async {
-                              final err =
-                                  await controller.updateLocationFromGps();
-                              if (err != null && context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(err)),
-                                );
-                              }
-                            },
-                      icon: const Icon(Icons.my_location_rounded,
-                          color: Colors.white, size: 16),
-                      label: const Text('GPS',
-                          style: TextStyle(color: Colors.white)),
-                    ),
-                    IconButton(
-                      onPressed: () => _pickCity(context),
-                      icon: const Icon(Icons.edit_location_alt_outlined,
-                          color: Colors.white),
-                    ),
-                  ],
+                  ),
                 ),
-                const SizedBox(height: 16),
-                if (next != null) ...[
-                  Text(
-                    'الصلاة القادمة: ${next.type.nameAr}',
-                    style: const TextStyle(color: Colors.white70, fontSize: 13),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedPillButton(
+                    text: _testCountdown > 0
+                        ? 'بعد ${toArabicDigits(_testCountdown)} ث'
+                        : 'اختبار بعد ١٠ ثوانٍ',
+                    icon: Icons.timer_rounded,
+                    onClick: _testCountdown > 0 ? () {} : _start10SecTest,
                   ),
-                  Text(
-                    next.formatted12h(),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 32,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    'متبقي ${PrayerCalculator.formatRemaining(controller.timeUntilNextPrayer)}',
-                    style: TextStyle(
-                      color: p.hijriText,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
+                ),
               ],
             ),
-          ),
-          const SizedBox(height: 16),
+          ],
+        ),
+      ),
+    );
+  }
 
-          // Today's Prayer Times
-          ...controller.todayPrayers.map((entry) {
-            final enabled =
-                controller.enabledAdhanPrayers.contains(entry.type.id);
-            return Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              color: entry.isNext ? p.primaryContainer : p.surface,
-              child: ListTile(
-                leading: Icon(
-                  entry.type == PrayerType.sunrise
-                      ? Icons.wb_sunny_outlined
-                      : Icons.mosque_outlined,
-                  color: entry.isNext ? p.onPrimaryContainer : p.primary,
-                ),
+  Widget _buildPrayersCard(AppController c, AlDanafPalette p) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'مواقيت اليوم',
+              style: TextStyle(
+                fontFamily: 'Amiri',
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: p.onBackground,
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final entry in c.todayPrayers)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
                 title: Text(
                   entry.type.nameAr,
                   style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: entry.isNext
-                        ? p.onPrimaryContainer
-                        : p.onBackground,
+                    fontWeight: entry.isNext ? FontWeight.bold : FontWeight.w600,
+                    color: entry.isNext ? p.primary : p.onBackground,
                   ),
                 ),
                 trailing: Row(
@@ -190,101 +345,153 @@ class AdhanScreen extends StatelessWidget {
                     Text(
                       entry.formatted12h(),
                       style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: entry.isNext
-                            ? p.onPrimaryContainer
-                            : p.onBackground,
+                        fontWeight: FontWeight.bold,
+                        color: entry.isNext ? p.primary : p.onBackground,
                       ),
                     ),
-                    if (entry.type.isAdhanPrayer) ...[
-                      const SizedBox(width: 6),
-                      IconButton(
-                        icon: Icon(
-                          enabled
-                              ? Icons.notifications_active_rounded
-                              : Icons.notifications_off_outlined,
-                          color: enabled ? p.primary : p.onSurfaceVariant,
-                        ),
-                        onPressed: () =>
-                            controller.toggleAdhanPrayer(entry.type.id),
+                    if (entry.type.isAdhanPrayer)
+                      Switch.adaptive(
+                        value: c.enabledAdhanPrayers.contains(entry.type.id),
+                        onChanged: (_) => c.toggleAdhanPrayer(entry.type.id),
                       ),
-                    ],
                   ],
                 ),
               ),
-            );
-          }),
-          const SizedBox(height: 14),
+          ],
+        ),
+      ),
+    );
+  }
 
-          // Muezzin selector with preview
-          Text(
-            'صوت المؤذن (معاينة أوفلاين)',
-            style: TextStyle(
-              fontSize: 15.5,
-              fontWeight: FontWeight.w700,
-              color: p.onBackground,
+  Widget _buildSheikhsCard(AppController c, AlDanafPalette p) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'اختيار صوت المؤذن',
+              style: TextStyle(
+                fontFamily: 'Amiri',
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: p.onBackground,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          ...famousSheikhs.map((sheikh) {
-            final selected = sheikh.id == controller.selectedSheikhId;
-            final playing = controller.audio.activeKind == 'adhan' &&
-                controller.audio.activeId == sheikh.id &&
-                controller.isAudioPlaying;
-            return Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
+            const SizedBox(height: 8),
+            for (final s in famousSheikhs)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
                 leading: Icon(
-                  selected
+                  s.id == c.selectedSheikhId
                       ? Icons.radio_button_checked_rounded
                       : Icons.radio_button_off_rounded,
-                  color: selected ? p.primary : p.onSurfaceVariant,
+                  color: p.primary,
                 ),
-                title: Text(sheikh.nameAr,
-                    style: TextStyle(
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500)),
-                subtitle: Text(sheikh.subtitleAr,
-                    style: TextStyle(fontSize: 11.5, color: p.onSurfaceVariant)),
+                title: Text(s.nameAr,
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(s.subtitleAr,
+                    style: TextStyle(fontSize: 12, color: p.onSurfaceVariant)),
                 trailing: IconButton(
+                  onPressed: () => c.previewAdhan(s),
                   icon: Icon(
-                    playing
+                    c.audio.activeKind == 'adhan' &&
+                            c.audio.activeId == s.id &&
+                            c.isAudioPlaying
                         ? Icons.stop_circle_rounded
                         : Icons.play_circle_fill_rounded,
                     color: p.primary,
                     size: 30,
                   ),
-                  onPressed: () => controller.previewAdhan(sheikh),
                 ),
-                onTap: () => controller.setSelectedSheikh(sheikh.id),
+                onTap: () => c.setSelectedSheikh(s.id),
               ),
-            );
-          }),
-          const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
 
-          // iOS Notice
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: p.surfaceContainer,
-              borderRadius: BorderRadius.circular(14),
+  Widget _buildCalculationCard(AppController c, AlDanafPalette p) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'طريقة الحساب والمذهب',
+              style: TextStyle(
+                fontFamily: 'Amiri',
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: p.onBackground,
+              ),
             ),
-            child: Row(
-              children: [
-                Icon(Icons.info_outline_rounded,
-                    size: 20, color: p.primary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'ملاحظة لآيفون: يستخدم iOS الإشعارات المحلية لتنبيهات الأذان (بحد أقصى ٣٠ ثانية لصوت الإشعار عندما يكون التطبيق مغلقاً).',
-                    style: TextStyle(fontSize: 12, color: p.onSurfaceVariant),
-                  ),
-                ),
-              ],
+            const SizedBox(height: 8),
+            DropdownButtonFormField<CalculationMethod>(
+              initialValue: c.calcMethod,
+              decoration: const InputDecoration(
+                labelText: 'طريقة الحساب',
+                border: OutlineInputBorder(),
+              ),
+              items: CalculationMethod.values
+                  .map((m) => DropdownMenuItem(
+                        value: m,
+                        child: Text(m.nameAr, overflow: TextOverflow.ellipsis),
+                      ))
+                  .toList(),
+              onChanged: (m) {
+                if (m != null) c.setCalculationMethod(m);
+              },
             ),
-          ),
-        ],
+            const SizedBox(height: 10),
+            DropdownButtonFormField<Madhab>(
+              initialValue: c.madhab,
+              decoration: const InputDecoration(
+                labelText: 'المذهب (صلاة العصر)',
+                border: OutlineInputBorder(),
+              ),
+              items: Madhab.values
+                  .map((m) => DropdownMenuItem(
+                        value: m,
+                        child: Text(m.nameAr, overflow: TextOverflow.ellipsis),
+                      ))
+                  .toList(),
+              onChanged: (m) {
+                if (m != null) c.setMadhab(m);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showCityPicker(BuildContext context, AppController c) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.palette.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: ListView.builder(
+          padding: const EdgeInsets.all(12),
+          itemCount: presetCities.length,
+          itemBuilder: (_, idx) {
+            final city = presetCities[idx];
+            return ListTile(
+              title: Text(city.nameAr),
+              onTap: () {
+                c.setCity(city);
+                Navigator.pop(ctx);
+              },
+            );
+          },
+        ),
       ),
     );
   }

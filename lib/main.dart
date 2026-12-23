@@ -6,17 +6,26 @@ import 'screens/home_screen.dart';
 import 'screens/quran_screen.dart';
 import 'screens/radio_screen.dart';
 import 'services/audio_service.dart';
+import 'services/hadith_repository.dart';
+import 'services/mushaf_page_cache_service.dart';
 import 'services/notification_service.dart';
+import 'services/offline_recitation_repository.dart';
 import 'services/quran_repository.dart';
 import 'services/settings_service.dart';
+import 'services/tafsir_repository.dart';
 import 'state/app_controller.dart';
 import 'widgets/floating_bottom_bar.dart';
+import 'widgets/mushaf_font_setup_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final controller = AppController(
     settings: SettingsService(),
     quranRepo: QuranRepository(),
+    mushafCache: MushafPageCacheService(),
+    tafsirRepo: TafsirRepository(),
+    hadithRepo: HadithRepository(),
+    offlineRepo: OfflineRecitationRepository(),
     audio: AudioService(),
     notifications: NotificationService(),
   );
@@ -24,16 +33,24 @@ void main() {
   runApp(AlDanafApp(controller: controller));
 }
 
-class AlDanafApp extends StatelessWidget {
+class AlDanafApp extends StatefulWidget {
   const AlDanafApp({super.key, required this.controller});
   final AppController controller;
 
   @override
+  State<AlDanafApp> createState() => _AlDanafAppState();
+}
+
+class _AlDanafAppState extends State<AlDanafApp> {
+  bool _skippedFontSetup = false;
+
+  @override
   Widget build(BuildContext context) {
+    final c = widget.controller;
     return ListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge([c, c.mushafCache]),
       builder: (context, _) {
-        final palette = controller.palette;
+        final palette = c.palette;
         return MaterialApp(
           title: 'الدنف',
           debugShowCheckedModeBanner: false,
@@ -47,9 +64,8 @@ class AlDanafApp extends StatelessWidget {
           theme: palette.toThemeData(),
           home: Directionality(
             textDirection: TextDirection.rtl,
-            child: controller.isReady
-                ? _MainShell(controller: controller)
-                : Scaffold(
+            child: !c.isReady
+                ? Scaffold(
                     backgroundColor: palette.background,
                     body: Center(
                       child: Column(
@@ -69,7 +85,16 @@ class AlDanafApp extends StatelessWidget {
                         ],
                       ),
                     ),
-                  ),
+                  )
+                : (!c.mushafCache.state.isComplete && !_skippedFontSetup)
+                    ? MushafFontSetupScreen(
+                        cacheService: c.mushafCache,
+                        palette: palette,
+                        autoStartOnOpen: true,
+                        onContinueToApp: () =>
+                            setState(() => _skippedFontSetup = true),
+                      )
+                    : _MainShell(controller: c),
           ),
         );
       },
@@ -112,17 +137,20 @@ class _MainShellState extends State<_MainShell> {
           QuranScreen(
             controller: c,
             initialPage: _quranTargetPage,
+            onBackHome: () => setState(() => _tabIndex = 0),
           ),
           AdhanScreen(controller: c),
           AdhkarScreen(controller: c),
           RadioScreen(controller: c),
         ],
       ),
-      bottomNavigationBar: AlDanafBottomBar(
-        currentIndex: _tabIndex,
-        onTap: (i) => setState(() => _tabIndex = i),
-        palette: c.palette,
-      ),
+      bottomNavigationBar: _tabIndex == 1
+          ? null
+          : AlDanafBottomBar(
+              currentIndex: _tabIndex,
+              onTap: (i) => setState(() => _tabIndex = i),
+              palette: c.palette,
+            ),
     );
   }
 }

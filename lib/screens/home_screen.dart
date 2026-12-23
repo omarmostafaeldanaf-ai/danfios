@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:hijri/hijri_calendar.dart';
 import '../models/quran_models.dart';
-import '../services/prayer_calculator.dart';
 import '../state/app_controller.dart';
 import '../theme/app_theme.dart';
+import '../widgets/home_feature_showcase.dart';
+import '../widgets/share_card_sheet.dart';
 import 'dhikr_reminder_screen.dart';
 import 'hadith_screen.dart';
 import 'hijri_calendar_screen.dart';
 import 'khatmah_screen.dart';
+import 'offline_downloads_screen.dart';
 import 'qibla_screen.dart';
 import 'settings_screen.dart';
 
@@ -24,351 +27,193 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = controller.palette;
-    final next = controller.nextPrayer;
-    final hijri = PrayerCalculator.formatHijriAr(dayOffset: controller.hijriOffset);
-    final greg = PrayerCalculator.formatGregorianAr();
+    final c = controller;
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
+        final p = c.palette;
+        final hijri = HijriCalendar.fromDate(
+          DateTime.now().add(Duration(days: c.hijriOffset)),
+        );
+        final hijriLabel =
+            '${toArabicDigits(hijri.hDay)} ${hijri.longMonthName} ${toArabicDigits(hijri.hYear)} هـ';
+        final next = c.nextPrayer;
+        final rem = c.timeUntilNextPrayer;
+        final remStr =
+            '${toArabicDigits(rem.inHours)}:${toArabicDigits((rem.inMinutes % 60).toString().padLeft(2, '0'))}:${toArabicDigits((rem.inSeconds % 60).toString().padLeft(2, '0'))}';
+        final inspiration =
+            dailyInspirations[DateTime.now().day % dailyInspirations.length];
 
-    return Scaffold(
-      backgroundColor: p.background,
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: _HeroBanner(
-              palette: p,
-              cityName: controller.cityName,
-              hijriDate: hijri,
-              gregorianDate: greg,
-              onToggleTheme: () {
-                final styles = AppThemeStyle.values;
-                final nextIdx =
-                    (styles.indexOf(controller.themeStyle) + 1) % styles.length;
-                controller.setTheme(styles[nextIdx]);
-              },
-              onOpenSettings: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => SettingsScreen(controller: controller),
-                ),
-              ),
-              onOpenCalendar: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => HijriCalendarScreen(controller: controller),
-                ),
-              ),
-            ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
-            sliver: SliverList(
-              delegate: SliverChildListDelegate([
-                // Next Prayer Card
-                if (next != null)
-                  _NextPrayerCard(
-                    palette: p,
-                    prayerName: next.type.nameAr,
-                    timeText: next.formatted12h(),
-                    remainingText: PrayerCalculator.formatRemaining(
-                      controller.timeUntilNextPrayer,
-                    ),
-                    onTap: () => onNavigateTab(2),
-                  ),
-                const SizedBox(height: 14),
-
-                // Continue Reading Card
-                _ContinueReadingCard(
-                  palette: p,
-                  bookmark: controller.bookmark,
-                  onTap: () => onOpenQuranPage(controller.bookmark.page),
-                ),
-                const SizedBox(height: 14),
-
-                // Khatmah Progress Card
-                if (controller.khatmahPlan.isActive) ...[
-                  _KhatmahBannerCard(
-                    palette: p,
-                    plan: controller.khatmahPlan,
-                    onOpenKhatmah: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => KhatmahScreen(
-                          controller: controller,
-                          onOpenQuranPage: onOpenQuranPage,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                ] else
-                  const SizedBox(height: 4),
-
-                Text(
-                  'أقسام التطبيق',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: p.onBackground,
-                  ),
-                ),
-                const SizedBox(height: 10),
-
-                GridView.count(
-                  crossAxisCount: 3,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: 1.02,
+        return Scaffold(
+          backgroundColor: p.background,
+          body: ListView(
+            padding: const EdgeInsets.only(bottom: 110),
+            children: [
+              _buildHero(context, c, p, hijriLabel, next?.type.nameAr ?? '',
+                  next?.formatted12h() ?? '', remStr),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _QuickTile(
+                    _buildPrayerStrip(c, p),
+                    const SizedBox(height: 16),
+                    _buildPillarDock(context, c, p),
+                    const SizedBox(height: 16),
+                    _buildKhatmahAndBookmarksCard(context, c, p),
+                    const SizedBox(height: 16),
+                    _buildDailyInspirationCard(context, p, inspiration),
+                    const SizedBox(height: 16),
+                    HomeFeatureShowcaseSection(
                       palette: p,
-                      icon: Icons.menu_book_rounded,
-                      label: 'المصحف',
-                      onTap: () => onNavigateTab(1),
-                    ),
-                    _QuickTile(
-                      palette: p,
-                      icon: Icons.access_time_filled_rounded,
-                      label: 'المواقيت والأذان',
-                      onTap: () => onNavigateTab(2),
-                    ),
-                    _QuickTile(
-                      palette: p,
-                      icon: Icons.explore_rounded,
-                      label: 'اتجاه القبلة',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => QiblaScreen(controller: controller),
+                      onOpenOfflineDownloads: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => OfflineDownloadsScreen(controller: c),
                         ),
                       ),
-                    ),
-                    _QuickTile(
-                      palette: p,
-                      icon: Icons.auto_awesome_rounded,
-                      label: 'الأذكار والسبحة',
-                      onTap: () => onNavigateTab(3),
-                    ),
-                    _QuickTile(
-                      palette: p,
-                      icon: Icons.radio_rounded,
-                      label: 'الإذاعة',
-                      onTap: () => onNavigateTab(4),
-                    ),
-                    _QuickTile(
-                      palette: p,
-                      icon: Icons.library_books_rounded,
-                      label: 'الحديث الشريف',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => HadithScreen(controller: controller),
-                        ),
-                      ),
-                    ),
-                    _QuickTile(
-                      palette: p,
-                      icon: Icons.track_changes_rounded,
-                      label: 'ختمة القرآن',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => KhatmahScreen(
-                            controller: controller,
-                            onOpenQuranPage: onOpenQuranPage,
-                          ),
-                        ),
-                      ),
-                    ),
-                    _QuickTile(
-                      palette: p,
-                      icon: Icons.calendar_month_rounded,
-                      label: 'التقويم الهجري',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              HijriCalendarScreen(controller: controller),
-                        ),
-                      ),
-                    ),
-                    _QuickTile(
-                      palette: p,
-                      icon: Icons.notifications_active_rounded,
-                      label: 'تذكير الذكر',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              DhikrReminderScreen(controller: controller),
-                        ),
-                      ),
+                      onOpenAdhan: () => onNavigateTab(2),
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-
-                if (controller.activeRadioStation != null &&
-                    controller.isAudioPlaying)
-                  _NowPlayingBanner(
-                    palette: p,
-                    title: controller.activeRadioStation!.nameAr,
-                    onTap: () => onNavigateTab(4),
-                    onStop: () => controller.stopAudio(),
-                  ),
-              ]),
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
-}
 
-class _HeroBanner extends StatelessWidget {
-  const _HeroBanner({
-    required this.palette,
-    required this.cityName,
-    required this.hijriDate,
-    required this.gregorianDate,
-    required this.onToggleTheme,
-    required this.onOpenSettings,
-    required this.onOpenCalendar,
-  });
-
-  final AlDanafPalette palette;
-  final String cityName;
-  final String hijriDate;
-  final String gregorianDate;
-  final VoidCallback onToggleTheme;
-  final VoidCallback onOpenSettings;
-  final VoidCallback onOpenCalendar;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildHero(
+    BuildContext context,
+    AppController c,
+    AlDanafPalette p,
+    String hijriLabel,
+    String nextName,
+    String nextTime,
+    String remStr,
+  ) {
     return SizedBox(
-      height: 235,
+      height: 270,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ClipRRect(
-            borderRadius: const BorderRadius.vertical(
-              bottom: Radius.circular(28),
-            ),
-            child: Image.asset(
-              palette.bannerAsset,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(color: palette.primary),
-            ),
-          ),
-          DecoratedBox(
+          Image.asset(p.bannerAsset, fit: BoxFit.cover),
+          Container(
             decoration: BoxDecoration(
-              borderRadius: const BorderRadius.vertical(
-                bottom: Radius.circular(28),
-              ),
               gradient: LinearGradient(
+                colors: [p.scrimTop, p.scrimMid],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [
-                  palette.scrimTop,
-                  palette.scrimMid,
-                  palette.scrimTop.withValues(alpha: 0.92),
-                ],
               ),
             ),
           ),
           SafeArea(
-            bottom: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Row(
                     children: [
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Text(
+                          'الدنف',
+                          style: TextStyle(
+                            fontFamily: 'Amiri',
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => HijriCalendarScreen(controller: c),
+                          ),
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: p.hijriPillBg,
+                            borderRadius: BorderRadius.circular(99),
+                            border: Border.all(color: p.hijriPillBorder),
+                          ),
+                          child: Text(
+                            hijriLabel,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: p.hijriText,
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => SettingsScreen(controller: c),
+                          ),
+                        ),
+                        icon: const Icon(Icons.settings_rounded,
+                            color: Colors.white),
+                      ),
+                    ],
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.2)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'الصلاة القادمة: $nextName',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: p.heroSubtitle,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                nextTime,
+                                style: const TextStyle(
+                                  fontFamily: 'Amiri',
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            const Text(
-                              'الدنف',
-                              style: TextStyle(
-                                fontFamily: 'Amiri',
-                                fontSize: 28,
+                            const Text('المتبقي',
+                                style: TextStyle(
+                                    color: Colors.white70, fontSize: 11)),
+                            Text(
+                              remStr,
+                              style: const TextStyle(
+                                fontSize: 18,
                                 fontWeight: FontWeight.bold,
                                 color: Colors.white,
-                                height: 1.1,
-                              ),
-                            ),
-                            Text(
-                              cityName,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: palette.heroSubtitle,
                               ),
                             ),
                           ],
                         ),
-                      ),
-                      IconButton(
-                        onPressed: onToggleTheme,
-                        tooltip: 'تغيير السمة',
-                        icon: Icon(
-                          Icons.palette_outlined,
-                          color: palette.hijriText,
-                        ),
-                        style: IconButton.styleFrom(
-                          backgroundColor: palette.hijriPillBg,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      IconButton(
-                        onPressed: onOpenSettings,
-                        tooltip: 'الإعدادات',
-                        icon: const Icon(
-                          Icons.settings_outlined,
-                          color: Colors.white,
-                        ),
-                        style: IconButton.styleFrom(
-                          backgroundColor: palette.hijriPillBg,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Spacer(),
-                  InkWell(
-                    onTap: onOpenCalendar,
-                    borderRadius: BorderRadius.circular(18),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: palette.hijriPillBg,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: palette.hijriPillBorder),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.nights_stay_outlined,
-                            size: 16,
-                            color: palette.hijriText,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            hijriDate,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: palette.hijriText,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    gregorianDate,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: Colors.white70,
+                      ],
                     ),
                   ),
                 ],
@@ -379,200 +224,149 @@ class _HeroBanner extends StatelessWidget {
       ),
     );
   }
-}
 
-class _NextPrayerCard extends StatelessWidget {
-  const _NextPrayerCard({
-    required this.palette,
-    required this.prayerName,
-    required this.timeText,
-    required this.remainingText,
-    required this.onTap,
-  });
+  Widget _buildPrayerStrip(AppController c, AlDanafPalette p) {
+    return SizedBox(
+      height: 70,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: c.todayPrayers.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (_, idx) {
+          final pr = c.todayPrayers[idx];
+          return Container(
+            width: 84,
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: pr.isNext ? p.primaryContainer : p.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: pr.isNext
+                    ? p.primary
+                    : p.outline.withValues(alpha: 0.28),
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  pr.type.nameAr,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: pr.isNext ? p.onPrimaryContainer : p.onBackground,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  pr.formatted12h(),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: pr.isNext ? p.primary : p.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
 
-  final AlDanafPalette palette;
-  final String prayerName;
-  final String timeText;
-  final String remainingText;
-  final VoidCallback onTap;
+  Widget _buildPillarDock(
+      BuildContext context, AppController c, AlDanafPalette p) {
+    final items = [
+      ('المصحف', Icons.menu_book_rounded, () => onOpenQuranPage(c.bookmark.page)),
+      (
+        'الحديث',
+        Icons.auto_stories_rounded,
+        () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => HadithScreen(controller: c)))
+      ),
+      ('الأذكار', Icons.auto_awesome_rounded, () => onNavigateTab(3)),
+      (
+        'القبلة',
+        Icons.explore_rounded,
+        () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => QiblaScreen(controller: c)))
+      ),
+      (
+        'الختمة',
+        Icons.track_changes_rounded,
+        () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => KhatmahScreen(
+                controller: c, onOpenQuranPage: onOpenQuranPage)))
+      ),
+      (
+        'التقويم',
+        Icons.calendar_month_rounded,
+        () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => HijriCalendarScreen(controller: c)))
+      ),
+      (
+        'التحميلات',
+        Icons.download_for_offline_rounded,
+        () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => OfflineDownloadsScreen(controller: c)))
+      ),
+      (
+        'تذكير الذكر',
+        Icons.notifications_active_rounded,
+        () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => DhikrReminderScreen(controller: c)))
+      ),
+    ];
 
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              palette.primary,
-              palette.primary.withValues(alpha: 0.85),
-            ],
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: items.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        childAspectRatio: 0.95,
+      ),
+      itemBuilder: (_, idx) {
+        final (label, icon, onTap) = items[idx];
+        return InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: p.outline.withValues(alpha: 0.25)),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: p.primary, size: 24),
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: p.onBackground),
+                ),
+              ],
+            ),
           ),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: palette.primary.withValues(alpha: 0.25),
-              blurRadius: 14,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'الصلاة القادمة',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: palette.onPrimary.withValues(alpha: 0.82),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$prayerName  •  $timeText',
-                    style: TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700,
-                      color: palette.onPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    'متبقي',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: palette.onPrimary.withValues(alpha: 0.85),
-                    ),
-                  ),
-                  Text(
-                    remainingText,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: palette.onPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+        );
+      },
     );
   }
-}
 
-class _ContinueReadingCard extends StatelessWidget {
-  const _ContinueReadingCard({
-    required this.palette,
-    required this.bookmark,
-    required this.onTap,
-  });
-
-  final AlDanafPalette palette;
-  final QuranBookmark bookmark;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        padding: const EdgeInsets.all(15),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: palette.outline.withValues(alpha: 0.4)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: palette.primaryContainer,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(
-                Icons.bookmark_rounded,
-                color: palette.onPrimaryContainer,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'متابعة التلاوة',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: palette.onSurfaceVariant,
-                    ),
-                  ),
-                  Text(
-                    '${bookmark.surahName} • آية ${toArabicDigits(bookmark.ayahNumberInSurah)} (ص ${toArabicDigits(bookmark.page)})',
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      color: palette.onBackground,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.arrow_back_ios_new_rounded,
-              size: 16,
-              color: palette.onSurfaceVariant,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _KhatmahBannerCard extends StatelessWidget {
-  const _KhatmahBannerCard({
-    required this.palette,
-    required this.plan,
-    required this.onOpenKhatmah,
-  });
-
-  final AlDanafPalette palette;
-  final KhatmahPlan plan;
-  final VoidCallback onOpenKhatmah;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onOpenKhatmah,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
+  Widget _buildKhatmahAndBookmarksCard(
+      BuildContext context, AppController c, AlDanafPalette p) {
+    final bm = c.bookmark;
+    return Card(
+      child: Padding(
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: palette.surfaceContainer,
-          borderRadius: BorderRadius.circular(18),
-        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -580,139 +374,98 @@ class _KhatmahBannerCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'تقدم الختمة (${toArabicDigits(plan.progressPercent)}٪)',
+                  'متابعة القراءة والختمة',
                   style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: palette.onBackground,
+                    fontFamily: 'Amiri',
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: p.onBackground,
                   ),
                 ),
-                Text(
-                  'ورد اليوم: ص ${toArabicDigits(plan.todayFromPage)}–${toArabicDigits(plan.todayToPage)}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: palette.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
+                TextButton(
+                  onPressed: () => onOpenQuranPage(bm.page),
+                  child: const Text('فتح المصحف'),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: plan.progressFraction,
-                minHeight: 7,
-                backgroundColor: palette.outline.withValues(alpha: 0.25),
-                valueColor: AlwaysStoppedAnimation(palette.primary),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickTile extends StatelessWidget {
-  const _QuickTile({
-    required this.palette,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final AlDanafPalette palette;
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: palette.outline.withValues(alpha: 0.35)),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: palette.primaryContainer.withValues(alpha: 0.8),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(icon, color: palette.onPrimaryContainer, size: 22),
-            ),
-            const SizedBox(height: 7),
             Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: palette.onBackground,
-              ),
+              'آخر موضع: ${bm.surahName} • آية ${toArabicDigits(bm.ayahNumberInSurah)} (ص ${toArabicDigits(bm.page)})',
+              style: TextStyle(fontSize: 13, color: p.primary),
             ),
+            if (c.khatmahPlan.isActive) ...[
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                value: c.khatmahPlan.progressFraction,
+                color: p.primary,
+                backgroundColor: p.surfaceContainerHigh,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'الختمة: ${toArabicDigits(c.khatmahPlan.progressPercent)}٪ • ورد اليوم ص ${toArabicDigits(c.khatmahPlan.todayFromPage)} - ${toArabicDigits(c.khatmahPlan.todayToPage)}',
+                style: TextStyle(fontSize: 12, color: p.onSurfaceVariant),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
-}
 
-class _NowPlayingBanner extends StatelessWidget {
-  const _NowPlayingBanner({
-    required this.palette,
-    required this.title,
-    required this.onTap,
-    required this.onStop,
-  });
-
-  final AlDanafPalette palette;
-  final String title;
-  final VoidCallback onTap;
-  final VoidCallback onStop;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: palette.primaryContainer,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Row(
+  Widget _buildDailyInspirationCard(
+      BuildContext context, AlDanafPalette p, DailyInspirationItem item) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.graphic_eq_rounded, color: palette.onPrimaryContainer),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'يبث الآن: $title',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: palette.onPrimaryContainer,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  item.titleAr,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: p.primary,
+                  ),
                 ),
+                IconButton(
+                  onPressed: () => showShareCardPreviewSheet(
+                    context,
+                    palette: p,
+                    payload: item.isQuran
+                        ? ShareCardPayload.ayah(
+                            titleAr: item.titleAr,
+                            mainTextAr: item.mainTextAr,
+                            footerPrimaryAr: item.sourceAr,
+                            footerSecondaryAr: '',
+                            noteTextAr: item.subNoteAr,
+                          )
+                        : ShareCardPayload.hadith(
+                            titleAr: item.titleAr,
+                            mainTextAr: item.mainTextAr,
+                            footerPrimaryAr: item.sourceAr,
+                            footerSecondaryAr: '',
+                            noteTextAr: item.subNoteAr,
+                          ),
+                  ),
+                  icon: Icon(Icons.share_rounded, color: p.primary),
+                ),
+              ],
+            ),
+            Text(
+              item.mainTextAr,
+              style: TextStyle(
+                fontFamily: item.isQuran ? 'AmiriQuran' : 'Amiri',
+                fontSize: 19,
+                height: 1.75,
+                color: p.onBackground,
               ),
             ),
-            IconButton(
-              onPressed: onStop,
-              icon: Icon(Icons.stop_circle_outlined,
-                  color: palette.onPrimaryContainer),
+            const SizedBox(height: 6),
+            Text(
+              item.sourceAr,
+              style: TextStyle(fontSize: 12, color: p.onSurfaceVariant),
             ),
           ],
         ),
