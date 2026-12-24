@@ -239,12 +239,14 @@ class _QuranScreenState extends State<QuranScreen> {
           ),
           IconButton(
             onPressed: () {
-              if (primarySurah != null) {
+              if (pageData.ayahs.isNotEmpty) {
+                c.playAyahQueue(pageData.ayahs, c.selectedOfflineReciter);
+              } else if (primarySurah != null) {
                 c.playSurahAudio(primarySurah, c.selectedOfflineReciter);
               }
             },
             icon: Icon(Icons.headphones_rounded, color: p.primary),
-            tooltip: 'استماع للسورة',
+            tooltip: 'استماع للآيات',
           ),
           IconButton(
             onPressed: () => _openSearchAndIndexSheet(context, c),

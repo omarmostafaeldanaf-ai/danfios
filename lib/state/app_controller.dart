@@ -80,6 +80,9 @@ class AppController extends ChangeNotifier {
 
   List<PrayerTimeEntry> todayPrayers = [];
   Timer? _clockTimer;
+  List<Ayah> _ayahQueue = [];
+  int _ayahQueueIndex = -1;
+
   StreamSubscription<PlayerState>? _audioSub;
   StreamSubscription<Duration>? _posSub;
   StreamSubscription<Duration?>? _durSub;
@@ -181,6 +184,13 @@ class AppController extends ChangeNotifier {
           state.playing && state.processingState != ProcessingState.completed;
       isAudioBuffering = state.processingState == ProcessingState.loading ||
           state.processingState == ProcessingState.buffering;
+      if (state.processingState == ProcessingState.completed &&
+          audio.activeKind == 'ayah' &&
+          _ayahQueueIndex >= 0 &&
+          _ayahQueueIndex + 1 < _ayahQueue.length) {
+        _ayahQueueIndex++;
+        playAyahAudio(_ayahQueue[_ayahQueueIndex], selectedOfflineReciter);
+      }
       notifyListeners();
     });
     _posSub = audio.positionStream.listen((p) {
@@ -398,6 +408,14 @@ class AppController extends ChangeNotifier {
       audioError = 'تعذر تشغيل ملف الأذان.';
       notifyListeners();
     }
+  }
+
+  Future<void> playAyahQueue(List<Ayah> ayahs, OfflineReciter reciter,
+      {int startIndex = 0}) async {
+    if (ayahs.isEmpty) return;
+    _ayahQueue = ayahs;
+    _ayahQueueIndex = startIndex.clamp(0, ayahs.length - 1);
+    await playAyahAudio(_ayahQueue[_ayahQueueIndex], reciter);
   }
 
   Future<void> playAyahAudio(Ayah ayah, OfflineReciter reciter) async {

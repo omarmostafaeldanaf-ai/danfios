@@ -40,6 +40,20 @@ jobs:
           name: AlDanaf-ios-ipa
           path: AlDanaf-unsigned.ipa
 
+      - name: Build Simulator App
+        run: flutter build ios --simulator --debug --no-codesign
+
+      - name: Package Simulator App (.app)
+        run: |
+          cd build/ios/iphonesimulator
+          zip -r ../../../AlDanaf-ios-simulator-app.zip Runner.app
+
+      - name: Upload iOS Simulator App artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AlDanaf-ios-simulator-app
+          path: AlDanaf-ios-simulator-app.zip
+
   build-android:
     name: Build Android APK
     runs-on: ubuntu-latest
