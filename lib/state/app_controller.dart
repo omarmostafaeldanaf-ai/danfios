@@ -383,6 +383,7 @@ class AppController extends ChangeNotifier {
     await notifications.schedulePrayerNotifications(
       prayers: todayPrayers,
       enabledPrayerIds: enabledAdhanPrayers,
+      sheikhId: selectedSheikh.id,
     );
   }
 

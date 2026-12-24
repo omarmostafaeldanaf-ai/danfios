@@ -28,6 +28,13 @@ jobs:
       - name: Build iOS release (no codesign)
         run: flutter build ios --release --no-codesign
 
+      - name: Bundle iOS Adhan .caf notification sounds (first 25s)
+        run: |
+          for f in assets/audio/adhan_*.mp3; do
+            base=$(basename "$f" .mp3)
+            ffmpeg -y -i "$f" -t 25 -ac 1 -ar 22050 -f caf "build/ios/iphoneos/Runner.app/${base}.caf" || true
+          done
+
       - name: Package unsigned IPA
         run: |
           mkdir -p Payload
@@ -42,6 +49,13 @@ jobs:
 
       - name: Build Simulator App
         run: flutter build ios --simulator --debug --no-codesign
+
+      - name: Bundle iOS Simulator Adhan .caf notification sounds (first 25s)
+        run: |
+          for f in assets/audio/adhan_*.mp3; do
+            base=$(basename "$f" .mp3)
+            ffmpeg -y -i "$f" -t 25 -ac 1 -ar 22050 -f caf "build/ios/iphonesimulator/Runner.app/${base}.caf" || true
+          done
 
       - name: Package Simulator App (.app)
         run: |

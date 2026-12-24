@@ -48,6 +48,7 @@ class NotificationService {
   Future<void> schedulePrayerNotifications({
     required List<PrayerTimeEntry> prayers,
     required Set<String> enabledPrayerIds,
+    String? sheikhId,
   }) async {
     await init();
     for (var id = 100; id < 120; id++) {
@@ -70,8 +71,8 @@ class NotificationService {
           'حان الآن وقت صلاة ${p.type.nameAr}',
           'حيّ على الصلاة • تطبيق الدنف',
           tzTime,
-          const NotificationDetails(
-            android: AndroidNotificationDetails(
+          NotificationDetails(
+            android: const AndroidNotificationDetails(
               'aldanaf_adhan_v2',
               'تنبيهات الأذان',
               channelDescription: 'إشعارات مواقيت الصلاة والأذان',
@@ -84,6 +85,7 @@ class NotificationService {
               presentAlert: true,
               presentBadge: true,
               presentSound: true,
+              sound: '${sheikhId ?? 'adhan_mulla'}.caf',
               interruptionLevel: InterruptionLevel.timeSensitive,
             ),
           ),
