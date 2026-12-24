@@ -907,9 +907,10 @@ class _AyatListPageView extends StatelessWidget {
                 controller.bookmark.ayahNumberInSurah == a.numberInSurah;
             final qcfWords = <QcfWord>[];
             if (useQcf) {
-              for (final line in qcf.lines) {
-                for (final w in line.words) {
-                  if (w.surah == a.surahId && w.ayah == a.numberInSurah) {
+              for (final words in qcf.lines.values) {
+                for (final w in words) {
+                  if (w.surahId == a.surahId &&
+                      w.ayahNumber == a.numberInSurah) {
                     qcfWords.add(w);
                   }
                 }
@@ -950,7 +951,7 @@ class _AyatListPageView extends StatelessWidget {
                                     fontWeight:
                                         controller.quranFontWeight.fontWeight,
                                     height: 1.9,
-                                    color: w.isAyahEnd
+                                    color: w.isVerseEnd
                                         ? p.primary
                                         : p.onBackground,
                                   ),
