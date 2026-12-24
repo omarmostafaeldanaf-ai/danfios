@@ -186,10 +186,21 @@ class AppController extends ChangeNotifier {
           state.processingState == ProcessingState.buffering;
       if (state.processingState == ProcessingState.completed &&
           audio.activeKind == 'ayah' &&
-          _ayahQueueIndex >= 0 &&
-          _ayahQueueIndex + 1 < _ayahQueue.length) {
-        _ayahQueueIndex++;
-        playAyahAudio(_ayahQueue[_ayahQueueIndex], selectedOfflineReciter);
+          _ayahQueueIndex >= 0) {
+        if (_ayahQueueIndex + 1 < _ayahQueue.length) {
+          _ayahQueueIndex++;
+          playAyahAudio(_ayahQueue[_ayahQueueIndex], selectedOfflineReciter);
+        } else if (_ayahQueue.isNotEmpty) {
+          final nextPage = _ayahQueue.last.page + 1;
+          if (nextPage <= 604) {
+            final nextAyahs = quranRepo.getPage(nextPage)?.ayahs ?? const [];
+            if (nextAyahs.isNotEmpty) {
+              _ayahQueue = nextAyahs;
+              _ayahQueueIndex = 0;
+              playAyahAudio(_ayahQueue[0], selectedOfflineReciter);
+            }
+          }
+        }
       }
       notifyListeners();
     });

@@ -55,7 +55,7 @@ class AudioService {
     for (final url in urls) {
       if (url.isEmpty) continue;
       try {
-        await _player.setUrl(url);
+        await _player.setUrl(url).timeout(const Duration(seconds: 8));
         await _player.play();
         return;
       } catch (e) {

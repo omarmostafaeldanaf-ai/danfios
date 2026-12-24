@@ -154,8 +154,8 @@ class _QuranScreenState extends State<QuranScreen> {
                       ),
                       if (!_showTopBar)
                         Positioned(
-                          top: 8,
-                          left: 10,
+                          bottom: 12,
+                          left: 12,
                           child: IconButton.filledTonal(
                             onPressed: () => setState(() => _showTopBar = true),
                             icon: const Icon(Icons.visibility_rounded),
@@ -639,68 +639,84 @@ class _MushafPageViewState extends State<_MushafPageView> {
       headersByLine.putIfAbsent(h.headerLine, () => []).add(h);
     }
 
+    final segments = <Widget>[];
+    var currentWords = <QcfWord>[];
+
+    void flushWords() {
+      if (currentWords.isEmpty) return;
+      final wordsToRender = List<QcfWord>.from(currentWords);
+      currentWords.clear();
+      segments.add(
+        Wrap(
+          alignment: WrapAlignment.start,
+          textDirection: TextDirection.rtl,
+          children: wordsToRender.map((w) {
+            final ayah = _findAyah(w.surahId, w.ayahNumber);
+            final isPlayingAyah = ayah != null &&
+                c.audio.activeKind == 'ayah' &&
+                c.audio.activeId ==
+                    '${c.selectedOfflineReciterId}:${ayah.globalNumber}' &&
+                c.isAudioPlaying;
+            final isBookmarked = ayah != null &&
+                (c.multiBookmarks.reading.surahId == ayah.surahId &&
+                        c.multiBookmarks.reading.ayahNumberInSurah ==
+                            ayah.numberInSurah ||
+                    (c.multiBookmarks.wird?.surahId == ayah.surahId &&
+                        c.multiBookmarks.wird?.ayahNumberInSurah ==
+                            ayah.numberInSurah) ||
+                    (c.multiBookmarks.memorization?.surahId == ayah.surahId &&
+                        c.multiBookmarks.memorization?.ayahNumberInSurah ==
+                            ayah.numberInSurah));
+            return GestureDetector(
+              onTap: () {
+                if (ayah != null) widget.onTapAyah(ayah);
+              },
+              child: Container(
+                decoration: BoxDecoration(
+                  color: isPlayingAyah
+                      ? p.tertiary.withValues(alpha: 0.28)
+                      : (isBookmarked
+                          ? p.mushafHighlight
+                          : Colors.transparent),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  '${w.codeV2} ',
+                  style: TextStyle(
+                    fontFamily: qcf.fontFamily,
+                    fontSize: c.quranFontSize,
+                    fontWeight: c.quranFontWeight.fontWeight,
+                    color: w.isVerseEnd ? p.tertiary : p.onBackground,
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      );
+    }
+
+    for (var line = 0; line <= 15; line++) {
+      if (headersByLine.containsKey(line)) {
+        flushWords();
+        for (final h in headersByLine[line]!) {
+          segments.add(_SurahBannerCartouche(surahId: h.surahId, palette: p));
+          if (h.surahId != 1 && h.surahId != 9) {
+            segments.add(_QcfBasmalahRow(palette: p));
+          }
+        }
+      }
+      if (line >= 1 && (qcf.lines[line]?.isNotEmpty ?? false)) {
+        currentWords.addAll(qcf.lines[line]!);
+      }
+    }
+    flushWords();
+
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var line = 0; line <= 15; line++) ...[
-            if (headersByLine.containsKey(line))
-              for (final h in headersByLine[line]!) ...[
-                _SurahBannerCartouche(surahId: h.surahId, palette: p),
-                if (h.surahId != 1 && h.surahId != 9)
-                  _QcfBasmalahRow(palette: p),
-              ],
-            if (line >= 1 && (qcf.lines[line]?.isNotEmpty ?? false))
-              Wrap(
-                alignment: WrapAlignment.center,
-                textDirection: TextDirection.rtl,
-                children: qcf.lines[line]!.map((w) {
-                  final ayah = _findAyah(w.surahId, w.ayahNumber);
-                  final isPlayingAyah = ayah != null &&
-                      c.audio.activeKind == 'ayah' &&
-                      c.audio.activeId ==
-                          '${c.selectedOfflineReciterId}:${ayah.globalNumber}' &&
-                      c.isAudioPlaying;
-                  final isBookmarked = ayah != null &&
-                      (c.multiBookmarks.reading.surahId == ayah.surahId &&
-                              c.multiBookmarks.reading.ayahNumberInSurah ==
-                                  ayah.numberInSurah ||
-                          (c.multiBookmarks.wird?.surahId == ayah.surahId &&
-                              c.multiBookmarks.wird?.ayahNumberInSurah ==
-                                  ayah.numberInSurah) ||
-                          (c.multiBookmarks.memorization?.surahId ==
-                                  ayah.surahId &&
-                              c.multiBookmarks.memorization?.ayahNumberInSurah ==
-                                  ayah.numberInSurah));
-                  return GestureDetector(
-                    onTap: () {
-                      if (ayah != null) widget.onTapAyah(ayah);
-                    },
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: isPlayingAyah
-                            ? p.tertiary.withValues(alpha: 0.28)
-                            : (isBookmarked
-                                ? p.mushafHighlight
-                                : Colors.transparent),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        '${w.codeV2} ',
-                        style: TextStyle(
-                          fontFamily: qcf.fontFamily,
-                          fontSize: c.quranFontSize,
-                          fontWeight: c.quranFontWeight.fontWeight,
-                          color: w.isVerseEnd ? p.tertiary : p.onBackground,
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-          ],
-        ],
+        children: segments,
       ),
     );
   }
@@ -769,7 +785,7 @@ class _SurahBannerCartouche extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(
                 glyph,
-                textDirection: TextDirection.ltr,
+                textDirection: TextDirection.rtl,
                 style: TextStyle(
                   fontFamily: 'SuraNames',
                   fontSize: 30,
@@ -874,50 +890,94 @@ class _AyatListPageView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = controller.palette;
-    return ListView.separated(
-      padding: const EdgeInsets.all(12),
-      itemCount: page.ayahs.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (_, idx) {
-        final a = page.ayahs[idx];
-        final isBookmarked = controller.bookmark.surahId == a.surahId &&
-            controller.bookmark.ayahNumberInSurah == a.numberInSurah;
-        return InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => onTapAyah(a),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: isBookmarked ? p.mushafHighlight : p.surface,
+    return FutureBuilder<QcfPageData?>(
+      future: controller.mushafCache
+          .getOrLoadPage(page.pageNumber, allowNetwork: true),
+      initialData: controller.mushafCache.getCachedPage(page.pageNumber),
+      builder: (context, snapshot) {
+        final qcf = snapshot.data;
+        final useQcf = qcf != null && qcf.fontLoaded;
+        return ListView.separated(
+          padding: const EdgeInsets.all(12),
+          itemCount: page.ayahs.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (_, idx) {
+            final a = page.ayahs[idx];
+            final isBookmarked = controller.bookmark.surahId == a.surahId &&
+                controller.bookmark.ayahNumberInSurah == a.numberInSurah;
+            final qcfWords = <QcfWord>[];
+            if (useQcf) {
+              for (final line in qcf.lines) {
+                for (final w in line.words) {
+                  if (w.surah == a.surahId && w.ayah == a.numberInSurah) {
+                    qcfWords.add(w);
+                  }
+                }
+              }
+            }
+            return InkWell(
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isBookmarked
-                    ? p.primary
-                    : p.outline.withValues(alpha: 0.28),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (a.numberInSurah == 1) ...[
-                  _SurahBannerCartouche(surahId: a.surahId, palette: p),
-                  if (a.showBasmalahBefore) _QcfBasmalahRow(palette: p),
-                  const SizedBox(height: 6),
-                ],
-                Text(
-                  '${a.text} ﴿${toArabicDigits(a.numberInSurah)}﴾',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontFamily: 'AmiriQuran',
-                    fontSize: controller.quranFontSize,
-                    fontWeight: controller.quranFontWeight.fontWeight,
-                    height: 1.9,
-                    color: p.onBackground,
+              onTap: () => onTapAyah(a),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: isBookmarked ? p.mushafHighlight : p.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: isBookmarked
+                        ? p.primary
+                        : p.outline.withValues(alpha: 0.28),
                   ),
                 ),
-              ],
-            ),
-          ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (a.numberInSurah == 1) ...[
+                      _SurahBannerCartouche(surahId: a.surahId, palette: p),
+                      if (a.showBasmalahBefore) _QcfBasmalahRow(palette: p),
+                      const SizedBox(height: 6),
+                    ],
+                    if (qcfWords.isNotEmpty)
+                      Text.rich(
+                        TextSpan(
+                          children: qcfWords
+                              .map(
+                                (w) => TextSpan(
+                                  text: w.codeV2,
+                                  style: TextStyle(
+                                    fontFamily: qcf!.fontFamily,
+                                    fontSize: controller.quranFontSize,
+                                    fontWeight:
+                                        controller.quranFontWeight.fontWeight,
+                                    height: 1.9,
+                                    color: w.isAyahEnd
+                                        ? p.primary
+                                        : p.onBackground,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                        textAlign: TextAlign.right,
+                        textDirection: TextDirection.rtl,
+                      )
+                    else
+                      Text(
+                        '${a.text} ﴿${toArabicDigits(a.numberInSurah)}﴾',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          fontFamily: 'AmiriQuran',
+                          fontSize: controller.quranFontSize,
+                          fontWeight: controller.quranFontWeight.fontWeight,
+                          height: 1.9,
+                          color: p.onBackground,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
         );
       },
     );
