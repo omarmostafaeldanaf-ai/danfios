@@ -156,14 +156,59 @@ class _DhikrReminderScreenState extends State<DhikrReminderScreen> {
             Wrap(
               spacing: 8,
               runSpacing: 6,
-              children: dhikrIntervalPresets.map((preset) {
-                return ChoiceChip(
-                  label: Text(preset.labelAr),
-                  selected: c.dhikrReminderInterval == preset.minutes,
-                  onSelected: (_) =>
-                      c.updateDhikrReminder(intervalMinutes: preset.minutes),
-                );
-              }).toList(),
+              children: [
+                ...dhikrIntervalPresets.map((preset) {
+                  return ChoiceChip(
+                    label: Text(preset.labelAr),
+                    selected: c.dhikrReminderInterval == preset.minutes,
+                    onSelected: (_) =>
+                        c.updateDhikrReminder(intervalMinutes: preset.minutes),
+                  );
+                }),
+                ActionChip(
+                  avatar: const Icon(Icons.edit_rounded, size: 16),
+                  label: const Text('تخصيص بالدقائق'),
+                  onPressed: () async {
+                    final ctrl = TextEditingController(
+                      text: '${c.dhikrReminderInterval}',
+                    );
+                    final mins = await showDialog<int>(
+                      context: context,
+                      builder: (ctx) => Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: AlertDialog(
+                          title: const Text('تحديد الفاصل الزمني'),
+                          content: TextField(
+                            controller: ctrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'عدد الدقائق (مثال: 15)',
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text('إلغاء'),
+                            ),
+                            FilledButton(
+                              onPressed: () {
+                                final v = int.tryParse(ctrl.text.trim());
+                                if (v != null && v >= 1 && v <= 1440) {
+                                  Navigator.pop(ctx, v);
+                                }
+                              },
+                              child: const Text('حفظ'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                    if (mins != null) {
+                      await c.updateDhikrReminder(intervalMinutes: mins);
+                    }
+                  },
+                ),
+              ],
             ),
           ],
         ),

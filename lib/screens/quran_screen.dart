@@ -132,22 +132,48 @@ class _QuranScreenState extends State<QuranScreen> {
                                   juz: 1,
                                   hizbQuarter: 1,
                                 );
-                            if (c.quranReadMode == QuranReadMode.ayatList) {
-                              return _AyatListPageView(
-                                controller: c,
-                                page: mp,
-                                onTapAyah: (a) => showAyahDetailSheet(context,
-                                    controller: c, ayah: a),
-                              );
-                            }
-                            return _MushafPageView(
-                              controller: c,
-                              page: mp,
+                            final pageChild = c.quranReadMode == QuranReadMode.ayatList
+                                ? _AyatListPageView(
+                                    controller: c,
+                                    page: mp,
+                                    onTapAyah: (a) => showAyahDetailSheet(
+                                        context,
+                                        controller: c,
+                                        ayah: a),
+                                  )
+                                : _MushafPageView(
+                                    controller: c,
+                                    page: mp,
                               exactFontSize: _exactMushafFontSizeSp,
                               onTapBody: () =>
                                   setState(() => _showTopBar = !_showTopBar),
                               onTapAyah: (a) => showAyahDetailSheet(context,
                                   controller: c, ayah: a),
+                            );
+                            return AnimatedBuilder(
+                              animation: _pageController,
+                              builder: (context, child) {
+                                double value = 0;
+                                if (_pageController.position.haveDimensions) {
+                                  value = idx -
+                                      (_pageController.page ?? idx.toDouble());
+                                }
+                                final clamped = value.clamp(-1.0, 1.0);
+                                return Transform(
+                                  alignment: clamped > 0
+                                      ? Alignment.centerLeft
+                                      : Alignment.centerRight,
+                                  transform: Matrix4.identity()
+                                    ..setEntry(3, 2, 0.001)
+                                    ..rotateY(clamped * 0.45),
+                                  child: Opacity(
+                                    opacity: (1 - clamped.abs() * 0.25)
+                                        .clamp(0.0, 1.0),
+                                    child: child,
+                                  ),
+                                );
+                              },
+                              child: pageChild,
                             );
                           },
                         ),
@@ -764,13 +790,18 @@ class _MushafPageViewState extends State<_MushafPageView> {
 }
 
 class _SurahBannerCartouche extends StatelessWidget {
-  const _SurahBannerCartouche({required this.surahId, required this.palette});
+  const _SurahBannerCartouche({
+    required this.surahId,
+    required this.palette,
+    this.surahName,
+  });
   final int surahId;
   final AlDanafPalette palette;
+  final String? surahName;
 
   @override
   Widget build(BuildContext context) {
-    final glyph = surahCalligraphyGlyph(surahId);
+    final raw = (surahName ?? '').replaceFirst('سورة ', '').trim();
     final asset = palette.isDark
         ? 'assets/images/bg_surah_banner_dark.svg'
         : 'assets/images/bg_surah_banner_light.svg';
@@ -780,15 +811,16 @@ class _SurahBannerCartouche extends StatelessWidget {
         alignment: Alignment.center,
         children: [
           SvgPicture.asset(asset, fit: BoxFit.fill, width: double.infinity),
-          if (glyph != null)
+          if (raw.isNotEmpty)
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                glyph,
+                raw,
                 textDirection: TextDirection.rtl,
                 style: TextStyle(
-                  fontFamily: 'SuraNames',
-                  fontSize: 30,
+                  fontFamily: 'Amiri',
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
                   color: palette.onBackground,
                 ),
               ),
@@ -934,7 +966,11 @@ class _AyatListPageView extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (a.numberInSurah == 1) ...[
-                      _SurahBannerCartouche(surahId: a.surahId, palette: p),
+                      _SurahBannerCartouche(
+                        surahId: a.surahId,
+                        surahName: a.surahName,
+                        palette: p,
+                      ),
                       if (a.showBasmalahBefore) _QcfBasmalahRow(palette: p),
                       const SizedBox(height: 6),
                     ],

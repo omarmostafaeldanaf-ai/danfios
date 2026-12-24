@@ -92,8 +92,9 @@ class HomeScreen extends StatelessWidget {
     String nextTime,
     String remStr,
   ) {
+    final topInset = MediaQuery.paddingOf(context).top;
     return SizedBox(
-      height: 270,
+      height: 215 + topInset,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -108,8 +109,9 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
           SafeArea(
+            bottom: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,

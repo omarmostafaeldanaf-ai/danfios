@@ -82,6 +82,7 @@ class AppController extends ChangeNotifier {
   Timer? _clockTimer;
   List<Ayah> _ayahQueue = [];
   int _ayahQueueIndex = -1;
+  bool _isAdvancingAyah = false;
 
   StreamSubscription<PlayerState>? _audioSub;
   StreamSubscription<Duration>? _posSub;
@@ -186,10 +187,13 @@ class AppController extends ChangeNotifier {
           state.processingState == ProcessingState.buffering;
       if (state.processingState == ProcessingState.completed &&
           audio.activeKind == 'ayah' &&
-          _ayahQueueIndex >= 0) {
+          _ayahQueueIndex >= 0 &&
+          !_isAdvancingAyah) {
+        _isAdvancingAyah = true;
         if (_ayahQueueIndex + 1 < _ayahQueue.length) {
           _ayahQueueIndex++;
-          playAyahAudio(_ayahQueue[_ayahQueueIndex], selectedOfflineReciter);
+          playAyahAudio(_ayahQueue[_ayahQueueIndex], selectedOfflineReciter)
+              .whenComplete(() => _isAdvancingAyah = false);
         } else if (_ayahQueue.isNotEmpty) {
           final nextPage = _ayahQueue.last.page + 1;
           if (nextPage <= 604) {
@@ -197,9 +201,16 @@ class AppController extends ChangeNotifier {
             if (nextAyahs.isNotEmpty) {
               _ayahQueue = nextAyahs;
               _ayahQueueIndex = 0;
-              playAyahAudio(_ayahQueue[0], selectedOfflineReciter);
+              playAyahAudio(_ayahQueue[0], selectedOfflineReciter)
+                  .whenComplete(() => _isAdvancingAyah = false);
+            } else {
+              _isAdvancingAyah = false;
             }
+          } else {
+            _isAdvancingAyah = false;
           }
+        } else {
+          _isAdvancingAyah = false;
         }
       }
       notifyListeners();
